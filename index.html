@@ -47,6 +47,12 @@ input { font:inherit; font-size:16px; padding:10px; border-radius:10px; border:1
 .detail .line { display:flex; justify-content:space-between; border-bottom:1px solid var(--line); padding:4px 0; }
 .danger { color:#b3412e; }
 </style>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icons/icon-192.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Shifts">
+<meta name="theme-color" content="#2f6f4e">
+<link rel="apple-touch-icon" href="icons/icon-192.png">
 </head>
 <body>
 <h1>Shift Tracker</h1>
@@ -514,6 +520,11 @@ document.getElementById("cycle").value = state.cycle ?? "monthly";
 document.getElementById("anchor").value = state.anchor ?? "";
 render();
 setInterval(() => { document.getElementById("timer").textContent = fmt(elapsedMs()); }, 1000);
+</script>
+<script>
+if ("serviceWorker" in navigator) {
+  window.addEventListener("load", () => { navigator.serviceWorker.register("sw.js").catch(() => {}); });
+}
 </script>
 </body>
 </html>
