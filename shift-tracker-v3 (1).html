@@ -1,0 +1,498 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Shift Tracker</title>
+<style>
+:root { box-sizing: border-box; padding-top: env(safe-area-inset-top, 0px); padding-bottom: env(safe-area-inset-bottom, 0px);
+  --bg:#f6f4ef; --fg:#1d1d1b; --card:#ffffff; --muted:#6b6b66; --accent:#2f6f4e; --line:#dcd8cf; --soft:#e3efe8; color-scheme: light; }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) {
+  --bg:#171715; --fg:#f0efe9; --card:#23231f; --muted:#9a998f; --accent:#6fbf93; --line:#3a3a34; --soft:#2b3a31; color-scheme: dark; } }
+:root[data-theme="dark"] { --bg:#171715; --fg:#f0efe9; --card:#23231f; --muted:#9a998f; --accent:#6fbf93; --line:#3a3a34; --soft:#2b3a31; color-scheme: dark; }
+body { margin:0; font-family: system-ui, -apple-system, sans-serif; background:var(--bg); color:var(--fg); padding:16px; max-width:480px; margin-inline:auto; }
+h1 { font-size:20px; margin:4px 0 12px; }
+h2 { font-size:16px; margin:0 0 10px; }
+.card { background:var(--card); border:1px solid var(--line); border-radius:14px; padding:16px; margin-bottom:14px; }
+.timer { font-size:44px; font-variant-numeric: tabular-nums; text-align:center; font-weight:600; }
+.muted { color:var(--muted); font-size:13px; text-align:center; }
+.row { display:flex; gap:8px; margin-top:12px; }
+button { flex:1; font:inherit; font-size:16px; padding:12px; border-radius:10px; border:1px solid var(--line); background:var(--card); color:var(--fg); cursor:pointer; }
+button:disabled { opacity:.4; }
+button.primary { background:var(--accent); color:#fff; border-color:var(--accent); }
+button.big { font-size:22px; padding:18px; }
+input { font:inherit; font-size:16px; padding:10px; border-radius:10px; border:1px solid var(--line); background:var(--bg); color:var(--fg); width:100%; box-sizing:border-box; }
+.dim { display:flex; align-items:center; justify-content:space-between; gap:10px; padding:12px 0; border-bottom:1px solid var(--line); }
+.dim:last-child { border-bottom:none; }
+.dim .name { font-weight:600; font-size:17px; }
+.dim .count { font-size:28px; font-variant-numeric: tabular-nums; min-width:70px; text-align:center; }
+.dim .controls { display:flex; gap:6px; }
+.dim .controls button { flex:0 0 52px; font-size:20px; padding:10px 0; }
+.total { font-size:15px; color:var(--muted); text-align:center; margin-top:8px; }
+.add { display:flex; gap:8px; margin-top:12px; }
+.add input { flex:1; }
+.add button { flex:0 0 auto; }
+.cal-head { display:flex; align-items:center; justify-content:space-between; margin-bottom:10px; }
+.cal-head button { flex:0 0 44px; padding:8px 0; }
+.grid { display:grid; grid-template-columns:repeat(7,1fr); gap:4px; }
+.wd { font-size:11px; color:var(--muted); text-align:center; padding-bottom:4px; }
+.day { aspect-ratio:1; border:1px solid var(--line); border-radius:8px; background:var(--bg); color:var(--fg);
+  font-size:13px; padding:0; flex:none; display:flex; flex-direction:column; align-items:center; justify-content:center; }
+.day.blank { border:none; background:none; visibility:hidden; }
+.day.has { background:var(--soft); border-color:var(--accent); }
+.day.today { font-weight:700; }
+.day.sel { outline:2px solid var(--accent); }
+.day small { font-size:10px; color:var(--accent); margin-top:2px; }
+.detail { margin-top:12px; font-size:14px; line-height:1.6; }
+.detail .line { display:flex; justify-content:space-between; border-bottom:1px solid var(--line); padding:4px 0; }
+.danger { color:#b3412e; }
+</style>
+</head>
+<body>
+<h1>Shift Tracker</h1>
+<section class="tab" id="tab-shift">
+
+<div class="card">
+  <div class="timer" id="timer">00:00:00</div>
+  <div class="muted" id="status">Not started</div>
+  <div class="row">
+    <button class="primary big" id="startStop">Start shift</button>
+  </div>
+  <div class="row">
+    <button id="breakBtn">Log break</button>
+    <button id="resetBtn">Discard</button>
+  </div>
+  <div class="muted" id="breaks"></div>
+</div>
+
+<div class="card">
+  <div id="dims"></div>
+  <div class="add">
+    <input id="newDim" placeholder="New dimension, e.g. 12x12" maxlength="30">
+    <button id="addDim">Add</button>
+  </div>
+  <div class="total" id="total"></div>
+</div>
+
+</section>
+<section class="tab" id="tab-log">
+
+<div class="card">
+  <details>
+    <summary style="font-weight:600;cursor:pointer">Log a past shift</summary>
+    <div style="margin-top:12px;display:grid;gap:10px">
+      <label class="muted" style="text-align:left">Date<input id="pDate" type="date"></label>
+      <div class="add" style="margin-top:0">
+        <label class="muted" style="flex:1;text-align:left">Start<input id="pStart" type="time"></label>
+        <label class="muted" style="flex:1;text-align:left">End<input id="pEnd" type="time"></label>
+      </div>
+      <label class="muted" style="text-align:left">Break minutes<input id="pBreak" type="number" min="0" step="1" inputmode="numeric" value="0"></label>
+      <div id="pDims"></div>
+      <button class="primary" id="pSave">Save past shift</button>
+      <div class="muted" id="pMsg"></div>
+    </div>
+  </details>
+</div>
+
+<div class="card">
+  <div class="cal-head">
+    <button id="prevM">‹</button>
+    <h2 id="monthLabel" style="margin:0"></h2>
+    <button id="nextM">›</button>
+  </div>
+  <div class="grid" id="weekdays"></div>
+  <div class="grid" id="cal"></div>
+  <div class="total" id="monthPay"></div>
+  <div id="detail" class="detail"></div>
+</div>
+
+
+</section>
+<section class="tab" id="tab-pay">
+
+<div class="card">
+  <h2>Earnings to date</h2>
+  <div id="earn" class="detail"></div>
+</div>
+
+<div class="card">
+  <h2>Pay settings</h2>
+  <div class="add" style="margin-top:0">
+    <label class="muted" style="flex:1;text-align:left">Pay cycle
+      <select id="cycle" style="font:inherit;padding:10px;width:100%;border-radius:10px;border:1px solid var(--line);background:var(--bg);color:var(--fg)">
+        <option value="weekly">Weekly</option>
+        <option value="biweekly">Every 2 weeks</option>
+        <option value="semimonthly">Twice a month (1st–15th, 16th–end)</option>
+        <option value="monthly">Monthly</option>
+      </select></label>
+    <label class="muted" style="flex:1;text-align:left">Last period end date<input id="anchor" type="date"></label>
+  </div>
+  <div class="add" style="margin-top:8px">
+    <label class="muted" style="flex:1;text-align:left">Hourly rate<input id="rate" type="number" step="0.01" inputmode="decimal"></label>
+    <label class="muted" style="flex:1;text-align:left">Deductions %<input id="ded" type="number" step="0.1" inputmode="decimal"></label>
+  </div>
+  <div class="muted" style="margin-top:8px;text-align:left">Deductions % is taken from your paystub: (gross − net) ÷ gross. It's an estimate until you match a real paystub.</div>
+</div>
+
+</section>
+
+<nav class="menu" id="menu">
+  <button data-tab="shift" class="on">⏱ Shift</button>
+  <button data-tab="log">📅 Log</button>
+  <button data-tab="pay">💵 Pay</button>
+</nav>
+<style>
+.tab { display:none; }
+.tab.on { display:block; }
+.menu { position:fixed; left:0; right:0; bottom:0; display:flex; gap:6px; padding:8px 8px calc(8px + env(safe-area-inset-bottom, 0px));
+  background:var(--card); border-top:1px solid var(--line); z-index:20; max-width:480px; margin:0 auto; }
+.menu button { flex:1; font-size:14px; padding:10px 4px; }
+.menu button.on { background:var(--accent); color:#fff; border-color:var(--accent); }
+body { padding-bottom:90px; }
+</style>
+<script>
+function showTab(name) {
+  document.querySelectorAll(".tab").forEach(t => t.classList.toggle("on", t.id === "tab-" + name));
+  document.querySelectorAll(".menu button").forEach(b => b.classList.toggle("on", b.dataset.tab === name));
+  try { localStorage.setItem("shiftTracker.tab", name); } catch (e) {}
+  window.scrollTo(0, 0);
+}
+document.querySelectorAll(".menu button").forEach(b => b.onclick = () => showTab(b.dataset.tab));
+let startTab = "shift";
+try { startTab = localStorage.getItem("shiftTracker.tab") || "shift"; } catch (e) {}
+showTab(startTab);
+</script>
+<script>
+const KEY = "shiftTracker.v2";
+const DAYS = ["S","M","T","W","T","F","S"];
+let state = { dims: [], shiftStart: null, shiftEnd: null, breaks: [], tallies: {}, breakStart: null, log: {} };
+let viewY, viewM, selected = null;
+
+function save() { try { localStorage.setItem(KEY, JSON.stringify(state)); } catch (e) {} }
+function load() {
+  try { const raw = localStorage.getItem(KEY); if (raw) state = Object.assign(state, JSON.parse(raw)); } catch (e) {}
+}
+function fmt(ms) {
+  const s = Math.max(0, Math.floor(ms / 1000));
+  return [Math.floor(s / 3600), Math.floor((s % 3600) / 60), s % 60]
+    .map(n => String(n).padStart(2, "0")).join(":");
+}
+function breakMs(list) { return list.reduce((a, b) => a + (b.end - b.start), 0); }
+function elapsedMs() {
+  if (!state.shiftStart) return 0;
+  const end = state.shiftEnd || Date.now();
+  const open = state.breakStart ? Date.now() - state.breakStart : 0;
+  return end - state.shiftStart - breakMs(state.breaks) - open;
+}
+function totalCount(tallies) {
+  return state.dims.reduce((a, d) => a + (tallies[d] || 0), 0);
+}
+function dateKey(d) {
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+}
+
+function render() {
+  const running = state.shiftStart && !state.shiftEnd;
+  document.getElementById("timer").textContent = fmt(elapsedMs());
+  document.getElementById("status").textContent = !state.shiftStart ? "Not started"
+    : state.breakStart ? "On break" : state.shiftEnd ? "Shift ended, tap Save" : "On shift";
+
+  const sb = document.getElementById("startStop");
+  if (!state.shiftStart) { sb.textContent = "Start shift"; sb.className = "primary big"; sb.disabled = false; }
+  else if (!state.shiftEnd) { sb.textContent = "End shift"; sb.className = "big"; sb.disabled = false; }
+  else { sb.textContent = "Save shift to log"; sb.className = "primary big"; sb.disabled = false; }
+
+  const br = document.getElementById("breakBtn");
+  br.textContent = state.breakStart ? "End break" : "Log break";
+  br.disabled = !running;
+  document.getElementById("breaks").textContent = state.breaks.length ? `${state.breaks.length} break(s) logged` : "";
+  document.getElementById("resetBtn").disabled = !state.shiftStart;
+
+  const dimsEl = document.getElementById("dims");
+  dimsEl.innerHTML = state.dims.length ? "" : '<div class="muted">Add a frame size below to start tallying.</div>';
+  state.dims.forEach((d) => {
+    const row = document.createElement("div");
+    row.className = "dim";
+    row.innerHTML = `<div class="name"></div><div class="controls">
+      <button data-act="minus">−</button><div class="count">${state.tallies[d] || 0}</div>
+      <button class="primary" data-act="plus">+</button></div>`;
+    row.querySelector(".name").textContent = d;
+    row.querySelector('[data-act="plus"]').onclick = () => bump(d, 1);
+    row.querySelector('[data-act="minus"]').onclick = () => bump(d, -1);
+    dimsEl.appendChild(row);
+  });
+  document.getElementById("total").textContent = `Current total: ${totalCount(state.tallies)}`;
+  renderCalendar();
+}
+
+function renderCalendar() {
+  document.getElementById("monthPay").textContent = monthSummary();
+  renderEarnings();
+  document.getElementById("weekdays").innerHTML = DAYS.map(d => `<div class="wd">${d}</div>`).join("");
+  document.getElementById("monthLabel").textContent =
+    new Date(viewY, viewM).toLocaleDateString(undefined, { month: "long", year: "numeric" });
+  const cal = document.getElementById("cal");
+  cal.innerHTML = "";
+  const first = new Date(viewY, viewM, 1).getDay();
+  const days = new Date(viewY, viewM + 1, 0).getDate();
+  const today = dateKey(new Date());
+  for (let i = 0; i < first; i++) { const b = document.createElement("div"); b.className = "day blank"; cal.appendChild(b); }
+  for (let d = 1; d <= days; d++) {
+    const key = `${viewY}-${String(viewM + 1).padStart(2, "0")}-${String(d).padStart(2, "0")}`;
+    const shifts = state.log[key] || [];
+    const b = document.createElement("button");
+    b.className = "day" + (shifts.length ? " has" : "") + (key === today ? " today" : "") + (key === selected ? " sel" : "");
+    b.innerHTML = `${d}${shifts.length ? `<small>${shifts.length}×</small>` : ""}`;
+    b.onclick = () => { selected = key; renderCalendar(); renderDetail(); };
+    cal.appendChild(b);
+  }
+  if (!selected) renderDetail();
+}
+
+function renderDetail() {
+  const el = document.getElementById("detail");
+  if (!selected) { el.innerHTML = '<div class="muted">Tap a day to see its shifts.</div>'; return; }
+  const shifts = state.log[selected] || [];
+  if (!shifts.length) { el.innerHTML = `<div class="muted">No shifts logged on ${selected}.</div>`; return; }
+  el.innerHTML = shifts.map((s, i) => {
+    const hrs = s.workedMs / 3600000;
+    const tallyLines = Object.entries(s.tallies).filter(([, v]) => v > 0)
+      .map(([k, v]) => `<div class="line"><span>${k}</span><span>${v}</span></div>`).join("") ||
+      '<div class="muted">No tallies</div>';
+    return `<div style="margin-bottom:14px">
+      <div class="line"><strong>Shift ${i + 1}</strong><span>${s.start} – ${s.end}</span></div>
+      <div class="line"><span>Worked</span><span>${fmt(s.workedMs)} (${s.breakCount} break${s.breakCount === 1 ? "" : "s"})</span></div>
+      ${tallyLines}
+      <div class="line"><span>Total</span><span>${s.total} (${hrs > 0.05 ? (s.total / hrs).toFixed(0) : 0}/hr)</span></div>
+      <div class="line"><span>Gross</span><span>${money(pay(s.workedMs).gross)}</span></div>
+      <div class="line"><span>Est. take-home (${Math.min(100, Math.max(0, Number(state.ded) || 0))}% off)</span><span>${money(pay(s.workedMs).net)}</span></div>
+      <button class="danger" style="margin-top:6px;font-size:13px;padding:6px" data-del="${i}">Delete this shift</button>
+    </div>`;
+  }).join("");
+  el.querySelectorAll("[data-del]").forEach(btn => {
+    let armed = false;
+    btn.onclick = () => {
+      if (!armed) { armed = true; btn.textContent = "Tap again to delete"; setTimeout(() => { armed = false; btn.textContent = "Delete this shift"; }, 4000); return; }
+      state.log[selected].splice(Number(btn.dataset.del), 1);
+      if (!state.log[selected].length) delete state.log[selected];
+      save(); renderCalendar(); renderDetail();
+    };
+  });
+}
+
+function pay(workedMs) {
+  const rate = state.rate === undefined || state.rate === "" ? 21 : Number(state.rate) || 0;
+  const ded = Math.min(100, Math.max(0, Number(state.ded) || 0));
+  const gross = (workedMs / 3600000) * rate;
+  return { gross, net: gross * (1 - ded / 100) };
+}
+function money(n) { return "$" + n.toFixed(2); }
+
+// Sum gross/net/hours for shifts whose date key falls between from and to (inclusive, YYYY-MM-DD).
+function sumRange(from, to) {
+  let gross = 0, net = 0, ms = 0;
+  Object.keys(state.log).forEach(k => {
+    if (k < from || k > to) return;
+    state.log[k].forEach(s => { const p = pay(s.workedMs); ms += s.workedMs; gross += p.gross; net += p.net; });
+  });
+  return { gross, net, ms };
+}
+function iso(d) { return dateKey(d); }
+function addDays(d, n) { const x = new Date(d); x.setDate(x.getDate() + n); return x; }
+function parseKey(k) { const [y, m, d] = k.split("-").map(Number); return new Date(y, m - 1, d); }
+
+function currentPeriod(today) {
+  const cycle = state.cycle || "monthly";
+  const y = today.getFullYear(), m = today.getMonth(), day = today.getDate();
+  if (cycle === "monthly") {
+    return { label: "This pay period", from: iso(new Date(y, m, 1)), to: iso(new Date(y, m + 1, 0)) };
+  }
+  if (cycle === "semimonthly") {
+    return day <= 15
+      ? { label: "This pay period", from: iso(new Date(y, m, 1)), to: iso(new Date(y, m, 15)) }
+      : { label: "This pay period", from: iso(new Date(y, m, 16)), to: iso(new Date(y, m + 1, 0)) };
+  }
+  if (!state.anchor) return null;
+  const len = cycle === "weekly" ? 7 : 14;
+  const anchorEnd = parseKey(state.anchor);
+  const diff = Math.floor((new Date(today.getFullYear(), today.getMonth(), today.getDate()) - anchorEnd) / 86400000);
+  const periodIndex = Math.floor(diff / len);
+  const start = addDays(anchorEnd, periodIndex * len + 1);
+  const end = addDays(start, len - 1);
+  return { label: "This pay period", from: iso(start), to: iso(end) };
+}
+
+function renderEarnings() {
+  const el = document.getElementById("earn");
+  const t = new Date();
+  const y = t.getFullYear(), m = t.getMonth();
+  const dow = (t.getDay() + 6) % 7; // Monday = 0
+  const weekStart = addDays(t, -dow);
+  const weekEnd = addDays(weekStart, 6);
+  const rows = [
+    ["This week", iso(weekStart), iso(weekEnd)],
+    ["This month", iso(new Date(y, m, 1)), iso(new Date(y, m + 1, 0))],
+    ["This year", iso(new Date(y, 0, 1)), iso(new Date(y, 11, 31))],
+    ["Lifetime", "0000-00-00", "9999-12-31"]
+  ];
+  const per = currentPeriod(t);
+  if (per) rows.unshift([per.label, per.from, per.to]);
+  else rows.unshift(["This pay period", "", ""]);
+
+  el.innerHTML = rows.map(([label, from, to]) => {
+    if (!from) return `<div class="line"><span>${label}</span><span class="muted">Set last period end date</span></div>`;
+    const r = sumRange(from, to);
+    return `<div class="line"><span>${label}</span><span>${fmt(r.ms)} · ${money(r.gross)} gross · ${money(r.net)} est. net</span></div>`;
+  }).join("");
+}
+
+function monthSummary() {
+  const prefix = `${viewY}-${String(viewM + 1).padStart(2, "0")}`;
+  let gross = 0, net = 0, ms = 0;
+  Object.keys(state.log).filter(k => k.startsWith(prefix)).forEach(k =>
+    state.log[k].forEach(s => { const p = pay(s.workedMs); ms += s.workedMs; gross += p.gross; net += p.net; }));
+  return ms ? `Month: ${fmt(ms)} worked · gross ${money(gross)} · est. take-home ${money(net)}` : "";
+}
+
+function bump(d, n) {
+  state.tallies[d] = Math.max(0, (state.tallies[d] || 0) + n);
+  save(); render();
+}
+
+function saveShift() {
+  const start = new Date(state.shiftStart);
+  const end = new Date(state.shiftEnd);
+  const key = dateKey(start);
+  const worked = elapsedMs();
+  const p = pay(worked);
+  const entry = {
+    start: start.toLocaleTimeString([], { hour: "numeric", minute: "2-digit" }),
+    end: end.toLocaleTimeString([], { hour: "numeric", minute: "2-digit" }),
+    workedMs: worked,
+    gross: p.gross,
+    net: p.net,
+    rate: Number(state.rate) || 0,
+    ded: Number(state.ded) || 0,
+    breakCount: state.breaks.length,
+    tallies: { ...state.tallies },
+    total: totalCount(state.tallies)
+  };
+  (state.log[key] = state.log[key] || []).push(entry);
+  selected = key;
+  const [y, m] = key.split("-").map(Number);
+  viewY = y; viewM = m - 1;
+  state.shiftStart = null; state.shiftEnd = null; state.breaks = [];
+  state.breakStart = null; state.tallies = {};
+  save(); render(); renderDetail();
+}
+
+document.getElementById("startStop").onclick = () => {
+  if (!state.shiftStart) state.shiftStart = Date.now();
+  else if (!state.shiftEnd) {
+    if (state.breakStart) { state.breaks.push({ start: state.breakStart, end: Date.now() }); state.breakStart = null; }
+    state.shiftEnd = Date.now();
+    save(); render();
+    return;
+  } else { saveShift(); return; }
+  save(); render();
+};
+
+document.getElementById("breakBtn").onclick = () => {
+  if (state.breakStart) { state.breaks.push({ start: state.breakStart, end: Date.now() }); state.breakStart = null; }
+  else state.breakStart = Date.now();
+  save(); render();
+};
+
+document.getElementById("resetBtn").onclick = () => {
+  if (!confirm("Discard the current shift? Dimensions stay, nothing is logged.")) return;
+  state.shiftStart = null; state.shiftEnd = null; state.breaks = [];
+  state.breakStart = null; state.tallies = {};
+  save(); render();
+};
+
+document.getElementById("addDim").onclick = () => {
+  const input = document.getElementById("newDim");
+  const name = input.value.trim();
+  if (!name || state.dims.includes(name)) return;
+  state.dims.push(name);
+  input.value = "";
+  save(); render(); renderPastForm();
+};
+
+document.getElementById("prevM").onclick = () => { viewM--; if (viewM < 0) { viewM = 11; viewY--; } renderCalendar(); };
+document.getElementById("nextM").onclick = () => { viewM++; if (viewM > 11) { viewM = 0; viewY++; } renderCalendar(); };
+
+function renderPastForm() {
+  const box = document.getElementById("pDims");
+  box.innerHTML = state.dims.length ? '<div class="muted" style="text-align:left;margin-bottom:6px">Counts per frame size</div>' : "";
+  state.dims.forEach((d, i) => {
+    const row = document.createElement("label");
+    row.className = "muted";
+    row.style.cssText = "display:flex;justify-content:space-between;align-items:center;text-align:left;margin-bottom:6px";
+    row.innerHTML = `<span></span><input type="number" min="0" step="1" inputmode="numeric" value="0" style="width:110px" data-i="${i}">`;
+    row.querySelector("span").textContent = d;
+    box.appendChild(row);
+  });
+}
+
+document.getElementById("pSave").onclick = () => {
+  const msg = document.getElementById("pMsg");
+  const date = document.getElementById("pDate").value;
+  const sVal = document.getElementById("pStart").value;
+  const eVal = document.getElementById("pEnd").value;
+  const brk = Math.max(0, Number(document.getElementById("pBreak").value) || 0);
+  if (!date || !sVal || !eVal) { msg.textContent = "Add a date, start, and end time."; return; }
+
+  const start = new Date(`${date}T${sVal}`);
+  let end = new Date(`${date}T${eVal}`);
+  if (end <= start) end = new Date(end.getTime() + 24 * 3600000); // overnight shift
+  const worked = end - start - brk * 60000;
+  if (worked <= 0) { msg.textContent = "Break is longer than the shift."; return; }
+
+  const tallies = {};
+  document.querySelectorAll("#pDims input").forEach(inp => {
+    const n = Math.max(0, Number(inp.value) || 0);
+    if (n) tallies[state.dims[Number(inp.dataset.i)]] = n;
+  });
+  const p = pay(worked);
+  const entry = {
+    start: start.toLocaleTimeString([], { hour: "numeric", minute: "2-digit" }),
+    end: end.toLocaleTimeString([], { hour: "numeric", minute: "2-digit" }),
+    workedMs: worked,
+    gross: p.gross,
+    net: p.net,
+    rate: Number(state.rate) || 0,
+    ded: Number(state.ded) || 0,
+    breakCount: brk ? 1 : 0,
+    tallies,
+    total: Object.values(tallies).reduce((a, b) => a + b, 0),
+    manual: true
+  };
+  (state.log[date] = state.log[date] || []).push(entry);
+  selected = date;
+  const [y, m] = date.split("-").map(Number);
+  viewY = y; viewM = m - 1;
+  save(); renderCalendar(); renderDetail();
+  msg.textContent = `Saved past shift on ${date}.`;
+  document.querySelectorAll("#pDims input").forEach(inp => inp.value = "0");
+};
+
+["rate", "ded", "cycle", "anchor"].forEach(id => {
+  const el = document.getElementById(id);
+  const apply = () => { state[id] = el.value; save(); render(); };
+  el.oninput = apply; el.onchange = apply;
+});
+
+const now = new Date();
+viewY = now.getFullYear(); viewM = now.getMonth();
+load();
+renderPastForm();
+document.getElementById("rate").value = state.rate ?? "21";
+document.getElementById("ded").value = state.ded ?? "";
+document.getElementById("cycle").value = state.cycle ?? "monthly";
+document.getElementById("anchor").value = state.anchor ?? "";
+render();
+setInterval(() => { document.getElementById("timer").textContent = fmt(elapsedMs()); }, 1000);
+</script>
+</body>
+</html>
